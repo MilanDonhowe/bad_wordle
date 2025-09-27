@@ -6,11 +6,10 @@ use std::ops::Sub;
 use std::time::{SystemTime, SystemTimeError, UNIX_EPOCH};
 
 use chrono::Utc;
-use hyper::body::{Bytes, Incoming};
+use hyper::body::{Incoming};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
-use hyper::{Request, Response};
-use http_body_util::{combinators::BoxBody, BodyExt};
+use hyper::{Request};
 use hyper_util::rt::TokioIo;
 use tokio::net::TcpListener;
 use rand::{RngCore, SeedableRng};
@@ -19,8 +18,6 @@ use rand::rngs::SmallRng;
 use crate::wordle::WordleGame;
 
 mod wordle;
-
-type ClientBuilder = hyper::client::conn::http1::Builder;
 
 
 fn load_wordlist(path: &str) -> Result<Vec<String>, std::io::Error> {
@@ -43,14 +40,14 @@ fn load_wordlist(path: &str) -> Result<Vec<String>, std::io::Error> {
 */
 fn pick_word(wordlist: &Vec<String>) -> Result<&str, SystemTimeError>{
 
-    const day_secs: u64 = 86400;
+    const DAY_SECS: u64 = 86400;
 
     let seed = SystemTime::now().duration_since(UNIX_EPOCH)?;
-    let (day, _overflowed) = seed.as_secs().overflowing_div(day_secs);
+    let (day, _overflowed) = seed.as_secs().overflowing_div(DAY_SECS);
     let word_idx = SmallRng::seed_from_u64(day).next_u64() as usize % wordlist.len();
 
     // let's make sure we don't have the same word on back-to-back days
-    let (prior_day, _overflowed) = seed.as_secs().sub(day_secs).overflowing_div(day_secs);
+    let (prior_day, _overflowed) = seed.as_secs().sub(DAY_SECS).overflowing_div(DAY_SECS);
     let prior_word_idx = SmallRng::seed_from_u64(prior_day).next_u64() as usize % wordlist.len();
 
     if prior_word_idx == word_idx {
@@ -79,16 +76,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let word_of_the_day = pick_word(&words).expect("[x] Encountered unexpected error with system RNG");
 
     /*
-     reqwest::Client uses Arc internally so I think the ".clone()"s should still reference the main connection pool instance.
+     I believe the Async-OpenAI Client wraps around reqwest::Client which itself uses Arc internally 
+     so I think the ".clone()"s should still reference the main connection pool instance.
      otherwise, not really feeling like engineering out a whole mutex setup for this that isn't going to give me brain bleed. 
     */
-    let shared_http_api = reqwest::Client::new();
-    let game = WordleGame::new(word_of_the_day.to_string(), shared_http_api.clone());
+    let openai_client = async_openai::Client::new();
+    // by default the API key is an environmental variable stored in OPENAI_API_KEY
+    let game = WordleGame::new(word_of_the_day.to_string(), openai_client.clone());
 
-    let addr = SocketAddr::from(([127, 0, 0, 1], 3000));
+    const PORT: u16 = 3000;
+    let addr = SocketAddr::from(([127, 0, 0, 1], PORT));
 
     // We create a TcpListener and bind it to 127.0.0.1:3000
     let listener = TcpListener::bind(addr).await?;
+    println!("[*] Listening on port {}", PORT);
 
     // We start a loop to continuously accept incoming connections
     loop {
