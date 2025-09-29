@@ -71,8 +71,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     println!("[*] Loading wordlist...");
 
+    // load our wordlist
     let words = load_wordlist("WORDS").expect("[x] Could not read wordlist from WORDS file.");
-
+    // pick our word
     let word_of_the_day = pick_word(&words).expect("[x] Encountered unexpected error with system RNG");
 
     /*
@@ -81,6 +82,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
      otherwise, not really feeling like engineering out a whole mutex setup for this that isn't going to give me brain bleed. 
     */
     let openai_client = async_openai::Client::new();
+
+    // let's check that we have the API key available
+    std::env::var("OPENAI_API_KEY").expect("[x] environment variable OPENAI_API_KEY does not exist");
+
     // by default the API key is an environmental variable stored in OPENAI_API_KEY
     let game = WordleGame::new(word_of_the_day.to_string(), openai_client.clone());
 
@@ -88,7 +93,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let addr = SocketAddr::from(([127, 0, 0, 1], PORT));
 
     // We create a TcpListener and bind it to 127.0.0.1:3000
-    let listener = TcpListener::bind(addr).await?;
+    let listener = TcpListener::bind(addr).await.expect(format!("[x] could not setup listener on port {}", PORT).as_str());
     println!("[*] Listening on port {}", PORT);
 
     // We start a loop to continuously accept incoming connections

@@ -1,0 +1,7 @@
+localhost
+handle_path /api/* {
+    reverse_proxy  :3000
+}
+file_server {
+    root frontend/vue-wordle/dist
+}
